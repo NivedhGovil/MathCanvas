@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Canvas</title>
+    <!-- PyScript CSS & JS -->
+    <link rel="stylesheet" href="https://pyscript.net/releases/2024.1.1/core.css">
+    <script type="module" src="https://pyscript.net/releases/2024.1.1/core.js"></script>
+    <style>
+        body {
+            background-color: #c9f3f5;
+            font-family: 'sans-serif';
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: auto;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0px 4px 10px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Math Canvas</h1>
+    <p>Welcome to the Math Canvas, an interactive platform for exploring mathematical concepts through graph plotting, statistical analysis and projectile motion.</p>
+
+    <h2>Modes</h2>
+    <label for="mode-select">Choose the mode:</label>
+    <select id="mode-select" py-change="change_mode">
+        <option value="Graph Plot">Graph Plot</option>
+        <option value="Statistics">Statistics</option>
+        <option value="Projectile Motion">Projectile Motion</option>
+    </select>
+
+    <div id="app-content"></div>
+</div>
+
+<script type="py" config='{"packages": ["numpy", "matplotlib"]}'>
+import js
+import numpy as np
+import matplotlib.pyplot as plt
+from pyodide.ffi import create_proxy
+
+def change_mode(event):
+    content = document.getElementById("app-content")
+    content.innerText = "Mode changed!"
+
+</script>
+
+</body>
+</html>
