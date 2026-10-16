@@ -371,7 +371,7 @@ elif mode == "Projectile Motion":
 
     # Format axes and labels
     ax.set_title(f"Projectile Trajectory ($v_0 = {u}$ m/s, $\\theta = {theta}^\\circ$)")
-    ax.set_xlabel("Horizontal Distance (m)")
+    ax.set_xlabel("time(s)")
     ax.set_ylabel("Vertical Height (m)")
     ax.set_ylim(bottom=0)  
     ax.grid(True, linestyle="--", alpha=0.5)

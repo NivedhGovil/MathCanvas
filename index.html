@@ -18,9 +18,28 @@
             max-width: 900px;
             margin: auto;
             background: white;
-            padding: 20px;
+            padding: 30px;
             border-radius: 10px;
             box-shadow: 0px 4px 10px rgba(0,0,0,0.1);
+        }
+        select, input {
+            width: 100%;
+            padding: 8px;
+            margin: 8px 0 15px 0;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+        .output-box {
+            background: #f9f9f9;
+            padding: 12px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            line-height: 1.6;
+        }
+        #loading {
+            font-weight: bold;
+            color: #0077aa;
+            margin-bottom: 15px;
         }
     </style>
 </head>
@@ -30,9 +49,11 @@
     <h1>Math Canvas</h1>
     <p>Welcome to the Math Canvas, an interactive platform for exploring mathematical concepts through graph plotting, statistical analysis and projectile motion.</p>
 
+    <div id="loading">⏳ Loading Python environment, please wait...</div>
+
     <h2>Modes</h2>
     <label for="mode-select">Choose the mode:</label>
-    <select id="mode-select" py-change="change_mode">
+    <select id="mode-select">
         <option value="Graph Plot">Graph Plot</option>
         <option value="Statistics">Statistics</option>
         <option value="Projectile Motion">Projectile Motion</option>
@@ -45,12 +66,262 @@
 import js
 import numpy as np
 import matplotlib.pyplot as plt
-from pyodide.ffi import create_proxy
+import io
+import base64
+from pyscript import document, when
 
-def change_mode(event):
+def render_plot(fig):
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", bbox_inches="tight")
+    buf.seek(0)
+    img_str = base64.b64encode(buf.read()).decode("utf-8")
+    plt.close(fig)
+    return f'<img src="data:image/png;base64,{img_str}" style="width:100%; margin-top:20px;" />'
+
+@when("change", "#mode-select")
+def change_mode(event=None):
+    mode = document.getElementById("mode-select").value
     content = document.getElementById("app-content")
-    content.innerText = "Mode changed!"
+    
+    if mode == "Graph Plot":
+        content.innerHTML = """
+            <h3>Graph Plot</h3>
+            <label>Choose the equation type:</label>
+            <select id="eq-type">
+                <option value="Constant">Constant</option>
+                <option value="Linear">Linear</option>
+                <option value="Quadratic">Quadratic</option>
+                <option value="Sine">Sine</option>
+                <option value="Cosine">Cosine</option>
+                <option value="ECG">ECG (Heart Monitor)</option>
+            </select>
+            <div id="sub-controls"></div>
+            <div id="plot-area"></div>
+        """
+        update_equation_type()
+    elif mode == "Statistics":
+        content.innerHTML = """
+            <h3>Statistics</h3>
+            <label>No. of observations:</label>
+            <select id="obs-count">
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5" selected>5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10">10</option>
+            </select>
+            <div id="stat-inputs"></div>
+            <div id="stat-results" class="output-box"></div>
+            <div id="plot-area"></div>
+        """
+        update_stat_inputs()
+    elif mode == "Projectile Motion":
+        content.innerHTML = """
+            <h3>Projectile Motion</h3>
+            <p>Experiment with projectile motion and see how the angle of projection affects trajectory.</p>
+            <label>Angle of Projection (&theta;): <span id="val-theta">45</span>&deg;</label>
+            <input type="range" id="proj-theta" min="0" max="90" value="45">
+            <p>Acceleration due to gravity (m/s&sup2;): 9.81</p>
+            <label>Initial Velocity (m/s): <span id="val-u">10</span></label>
+            <input type="range" id="proj-u" min="1" max="100" value="10">
+            <label>Mass of the projectile (g): <span id="val-m">10</span></label>
+            <input type="range" id="proj-m" min="1" max="10000" value="10">
+            <label>Time (s): <span id="val-t">2</span></label>
+            <input type="range" id="proj-t" min="0" max="100" value="2">
+            <div id="proj-results" class="output-box"></div>
+            <div id="plot-area"></div>
+        """
+        update_projectile()
 
+@when("change", "#eq-type")
+def update_equation_type(event=None):
+    eq_type = document.getElementById("eq-type").value
+    controls = document.getElementById("sub-controls")
+    
+    if eq_type == "Constant":
+        controls.innerHTML = """
+            <h4>Constant Equation Plotter</h4>
+            <label>Enter the constant value:</label>
+            <input type="number" id="const-val" value="50">
+            <label>Enter the axis (x or y):</label>
+            <input type="text" id="const-axis" value="y">
+        """
+    elif eq_type == "Linear":
+        controls.innerHTML = """
+            <h4>Linear Equation Plotter</h4>
+            <label>Enter the slope (m):</label>
+            <input type="number" id="lin-slope" value="50">
+            <label>Enter the y-intercept (c):</label>
+            <input type="number" id="lin-intercept" value="10">
+        """
+    elif eq_type == "Quadratic":
+        controls.innerHTML = """
+            <h4>Quadratic Equation Plotter</h4>
+            <label>Enter coefficient a:</label><input type="text" id="quad-a" value="1">
+            <label>Enter coefficient b:</label><input type="text" id="quad-b" value="0">
+            <label>Enter coefficient c:</label><input type="text" id="quad-c" value="0">
+            <p><i>Quadratic formula plotter ready.</i></p>
+        """
+    elif eq_type in ["Sine", "Cosine", "ECG"]:
+        desc = {
+            "Sine": "Sine is a trigonometric function periodic and oscillating between -1 and 1.",
+            "Cosine": "Cosine is a trigonometric function giving adjacent-to-hypotenuse ratio.",
+            "ECG": "ECG (Electrocardiogram) representation using tangent waves."
+        }[eq_type]
+        controls.innerHTML = f"""
+            <h4>{eq_type} Equation Plotter</h4>
+            <p>{desc}</p>
+            <label>Amplitude:</label>
+            <input type="range" id="wave-amp" min="1" max="50" value="10">
+            <label>Frequency:</label>
+            <input type="range" id="wave-freq" min="1" max="50" value="10">
+        """
+    render_graph()
+
+@when("input", "#const-val")
+@when("input", "#const-axis")
+@when("input", "#lin-slope")
+@when("input", "#lin-intercept")
+@when("input", "#wave-amp")
+@when("input", "#wave-freq")
+def render_graph(event=None):
+    eq_type = document.getElementById("eq-type").value
+    fig, ax = plt.subplots(figsize=(8, 6))
+    ax.axhline(y=0, color='black', linewidth=1)
+    ax.axvline(x=0, color='black', linewidth=1)
+    ax.grid(True, alpha=0.3)
+
+    if eq_type == "Constant":
+        const_val = float(document.getElementById("const-val").value or 50)
+        axis = document.getElementById("const-axis").value or "y"
+        if axis == "x":
+            x = np.array([const_val, const_val])
+            y = np.array([-500, 500])
+            ax.set_title(f"X = {const_val}")
+        else:
+            y = np.array([const_val, const_val])
+            x = np.array([-500, 500])
+            ax.set_title(f"Y = {const_val}")
+        ax.plot(x, y, color='blue', linewidth=1)
+    elif eq_type == "Linear":
+        m = float(document.getElementById("lin-slope").value or 50)
+        c = float(document.getElementById("lin-intercept").value or 10)
+        x = np.linspace(-100, 100, 1000)
+        y = m * x + c
+        ax.set_title(f"Y = {m}x + {c}")
+        ax.plot(x, y, color='blue', linewidth=1)
+    elif eq_type in ["Sine", "Cosine", "ECG"]:
+        amp = float(document.getElementById("wave-amp").value or 10)
+        freq = float(document.getElementById("wave-freq").value or 10)
+        x = np.linspace(-4*np.pi, 4*np.pi, 2000)
+        if eq_type == "Sine":
+            y = amp * np.sin(freq * x)
+            ax.set_title("Sine Wave")
+        elif eq_type == "Cosine":
+            y = amp * np.cos(freq * x)
+            ax.set_title("Cosine Wave")
+        else:
+            y = amp * np.tan(freq * x)
+            ax.set_title("ECG Wave (Tangent)")
+        ax.plot(x, y, color='blue', linewidth=1)
+
+    document.getElementById("plot-area").innerHTML = render_plot(fig)
+
+@when("change", "#obs-count")
+def update_stat_inputs(event=None):
+    count = int(document.getElementById("obs-count").value)
+    container = document.getElementById("stat-inputs")
+    html = ""
+    for i in range(count):
+        html += f'<label>Enter number {i+1}:</label><input type="number" class="stat-num" id="num-{i}" value="{(i+1)*5}">'
+    container.innerHTML = html
+    calculate_stats()
+
+@when("input", ".stat-num")
+def calculate_stats(event=None):
+    count = int(document.getElementById("obs-count").value)
+    numbers = []
+    for i in range(count):
+        val = document.getElementById(f"num-{i}").value
+        numbers.append(float(val) if val else 0.0)
+
+    mean_val = np.mean(numbers)
+    std_val = np.std(numbers)
+    var_val = np.var(numbers)
+    median_val = np.median(numbers)
+    min_val = np.min(numbers)
+    max_val = np.max(numbers)
+    range_val = max_val - min_val
+
+    document.getElementById("stat-results").innerHTML = f"""
+        <b>Mean:</b> {mean_val:.2f} | <b>Std Dev:</b> {std_val:.2f} | <b>Variance:</b> {var_val:.2f}<br>
+        <b>Median:</b> {median_val:.2f} | <b>Min:</b> {min_val} | <b>Max:</b> {max_val} | <b>Range:</b> {range_val}
+    """
+
+    fig, ax = plt.subplots(figsize=(8, 4))
+    measures = ["Mean", "Std Dev", "Median", "Minimum", "Maximum", "Range"]
+    vals = [mean_val, std_val, median_val, min_val, max_val, range_val]
+    ax.bar(measures, vals, color="mediumseagreen", edgecolor="black", alpha=0.8)
+    ax.set_title("Statistics", fontsize=15)
+    ax.set_ylabel("Values")
+    ax.set_xlabel("Measures")
+    plt.xticks(rotation=15, ha="right")
+
+    document.getElementById("plot-area").innerHTML = render_plot(fig)
+
+@when("input", "#proj-theta")
+@when("input", "#proj-u")
+@when("input", "#proj-m")
+@when("input", "#proj-t")
+def update_projectile(event=None):
+    theta = float(document.getElementById("proj-theta").value)
+    u = float(document.getElementById("proj-u").value)
+    m = float(document.getElementById("proj-m").value)
+    t = float(document.getElementById("proj-t").value)
+
+    document.getElementById("val-theta").innerText = str(theta)
+    document.getElementById("val-u").innerText = str(u)
+    document.getElementById("val-m").innerText = str(m)
+    document.getElementById("val-t").innerText = str(t)
+
+    g = 9.81
+    rad = np.radians(theta)
+    time_flight = (2 * u * np.sin(rad)) / g
+    
+    warning_text = ""
+    if t > time_flight:
+        warning_text = "<span style='color:red;'>Time exceeds the time of flight. Please adjust the time.</span><br>"
+
+    rng = (u**2 * np.sin(2 * rad)) / g
+    max_height = (u**2 * (np.sin(rad))**2) / (2 * g)
+
+    document.getElementById("proj-results").innerHTML = f"""
+        {warning_text}
+        <b>Time of Flight:</b> {time_flight:.3f} s<br>
+        <b>Range:</b> {rng:.3f} m<br>
+        <b>Maximum Height:</b> {max_height:.3f} m
+    """
+
+    x = np.linspace(0, max(time_flight, 0.1), 500)
+    y = u * np.sin(rad) * x - 0.5 * g * (x**2)
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+    ax.plot(x, np.maximum(0, y), color="dodgerblue", linewidth=2, label="Trajectory")
+    ax.set_title(f"Projectile Trajectory (v0 = {u} m/s, &theta; = {theta}&deg;)")
+    ax.set_xlabel("time(s)")
+    ax.set_ylabel("Vertical Height (m)")
+    ax.set_ylim(bottom=0)
+    ax.grid(True, linestyle="--", alpha=0.5)
+    ax.legend()
+
+    document.getElementById("plot-area").innerHTML = render_plot(fig)
+
+# Initialization
+document.getElementById("loading").innerText = "✔ Python environment ready!"
+change_mode()
 </script>
 
 </body>
